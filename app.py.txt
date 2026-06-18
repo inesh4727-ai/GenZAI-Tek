@@ -1,0 +1,60 @@
+import streamlit as st
+from google import genai
+from google.genai import types
+
+# Set up browser layout
+st.set_page_config(page_title="My Gemini 3 App", page_icon="🤖")
+st.title("🧠 My Gemini 3 Pro App")
+st.caption("Enhanced with Deep Thinking and Live Google Search Grounding!")
+
+# Initialize the GenAI Client securely via Streamlit secrets
+if "client" not in st.session_state:
+    st.session_state.client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+
+# Build the custom tools configuration from your AI Studio template
+if "chat_session" not in st.session_state:
+    tools = [
+        types.Tool(googleSearch=types.GoogleSearch()), # Enables live web searching
+    ]
+    
+    generate_content_config = types.GenerateContentConfig(
+        thinking_config=types.ThinkingConfig(
+            thinking_level="HIGH", # Enables reasoning capabilities
+        ),
+        tools=tools,
+    )
+    
+    # Fire up a persistent chat context applying these parameters
+    st.session_state.chat_session = st.session_state.client.chats.create(
+        model="gemini-3-flash-preview", 
+        config=generate_content_config   
+    )
+
+# Track conversation context layout
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# Redraw chat bubbles upon user interactions
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.write(msg["text"])
+
+# Handle new prompt submissions
+if user_prompt := st.chat_input("Ask a question or request a search..."):
+    
+    with st.chat_message("user"):
+        st.write(user_prompt)
+    st.session_state.messages.append({"role": "user", "text": user_prompt})
+    
+    with st.chat_message("assistant"):
+        response_placeholder = st.empty() 
+        full_response = ""
+        
+        # Stream the continuous answer token-by-token
+        stream = st.session_state.chat_session.send_message_stream(user_prompt)
+        for chunk in stream:
+            if chunk.text:
+                full_response += chunk.text
+                response_placeholder.markdown(full_response) 
+                
+    st.session_state.messages.append({"role": "assistant", "text": full_response})
